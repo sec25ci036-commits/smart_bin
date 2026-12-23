@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import "./Hero.css";
+import About from "./About";
 import bin from "./bin.webp";
 import epics from "./epics-logo.png";
 import agsaimo from "./agsaimo.png";
@@ -48,6 +49,7 @@ export default function Hero() {
   };
   const reset = () => { ref.current.style.setProperty("--x", 0); ref.current.style.setProperty("--y", 0); };
   return (
+    <>
     <div className="hero" id="home" ref={ref} onPointerMove={move} onPointerLeave={reset} onPointerDown={ripple}>
       <div className="orbs" aria-hidden="true"><i /><i /><i /></div>
       <div className="sparks" aria-hidden="true">{Array.from({ length: 24 }, (_, i) =>
@@ -92,5 +94,7 @@ export default function Hero() {
         </div>
       </dialog>
     </div>
+    <About />
+    </>
   );
 }
