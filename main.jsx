@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import Hero from "./smartbin-hero-react/Hero";
 import About from "./smartbin-hero-react/About";
-import { Background, Product } from "./smartbin-hero-react/Pages";
+import { Background, Product } from "./smartbin-hero-react/pages";
 
 function App() {
   const [page, setPage] = useState(window.location.hash);
