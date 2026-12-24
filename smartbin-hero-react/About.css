@@ -1,0 +1,9 @@
+.about{padding:clamp(56px,9vw,120px) 6vw;background:#1d3d50;color:#eef7f9;font:300 19px/1.65 Outfit,system-ui,sans-serif}
+.about-wrap{max-width:1080px;margin:0 auto;display:grid;grid-template-columns:1fr 1.4fr;gap:32px 64px;align-items:start}
+.about h2{font:400 clamp(40px,6vw,76px)/1.1 Anton,sans-serif;margin:0}
+.about p{margin:0 0 18px}
+.about .about-lead{font-weight:500;font-size:clamp(22px,2.4vw,30px);line-height:1.35}
+.about dl>div{padding:18px 0;border-top:2px solid #9ccbd9}
+.about dt{font:400 24px Anton,sans-serif}
+.about dd{margin:0}
+@media(max-width:760px){.about-wrap{grid-template-columns:1fr}}
