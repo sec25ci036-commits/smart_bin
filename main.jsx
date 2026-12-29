@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import Hero from "./smartbin-hero-react/Hero";
 import About from "./smartbin-hero-react/About";
-import { Background, Product } from "./smartbin-hero-react/pages";
+import { Background, Product } from "./smartbin-hero-react/Pages";
+import Insights from "./smartbin-hero-react/Insights";
+import Demo from "./smartbin-hero-react/Demo";
 
 function App() {
   const [page, setPage] = useState(window.location.hash);
@@ -19,6 +21,8 @@ function App() {
   const pages = {
     "#background": <Background />,
     "#about": <><About /><Product /></>,
+    "#insights": <Insights />,
+    "#demo": <Demo />,
   };
 
   if (!pages[page]) return <Hero />;
