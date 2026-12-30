@@ -1812,3 +1812,44 @@ input:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+/* ADMIN CONTACT FOOTER */
+
+.admin-support-layout {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 30px;
+}
+
+.admin-contact {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.admin-contact h3 {
+  color: #ffffff;
+  font-size: 19px;
+  font-weight: 600;
+  margin: 8px 0 2px;
+}
+
+.admin-contact a {
+  color: #b9d9e2;
+  font-size: 13px;
+  text-decoration: none;
+  transition: color 0.25s ease;
+  overflow-wrap: anywhere;
+}
+
+.admin-contact a:hover {
+  color: #a9e5b0;
+}
+
+@media (max-width: 700px) {
+  .admin-support-layout {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+}

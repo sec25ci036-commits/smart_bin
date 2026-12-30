@@ -7,58 +7,28 @@ import epics from "./epics-logo.png";
 import agsaimo from "./agsaimo.png";
 import demoVideo from "./smartbin.mp4";
 
+const API_BASE_URL = "http://localhost:5000/api";
+
 const tabs = [
   ["Home", "home"],
   ["Background", "background"],
-  ["About & Product", "about"],
   ["Insights", "insights"],
   ["Demo", "demo"],
   ["Contact", "contact"],
 ];
 
-const hardware = [
-  {
-    name: "Ultrasonic Sensor",
-    short: "Fill-level detection",
-    detail:
-      "Measures the distance between the sensor and the waste surface to estimate how full the bin is.",
-    purpose: "Monitors the amount of waste inside the bin.",
-  },
-  {
-    name: "Load Cell",
-    short: "Weight measurement",
-    detail:
-      "A load cell can measure the weight of waste placed inside the bin.",
-    purpose: "Helps monitor waste weight.",
-  },
-  {
-    name: "Gas Sensor",
-    short: "Gas and odour monitoring",
-    detail:
-      "A gas sensor can detect selected gases around the waste area, depending on the sensor model.",
-    purpose: "Helps identify potential odour or gas-related conditions.",
-  },
-  {
-    name: "Microcontroller",
-    short: "Processing unit",
-    detail:
-      "The microcontroller receives sensor readings and processes the information. ESP32 is a tentative choice and should be verified against the actual prototype.",
-    purpose: "Coordinates sensor inputs and system logic.",
-  },
-  {
-    name: "Battery / Power Unit",
-    short: "Power supply",
-    detail:
-      "Supplies electrical power to the sensing and control components. The exact battery or solar configuration is yet to be confirmed.",
-    purpose: "Powers the SmartBin electronics.",
-  },
-];
-
 function Hero() {
   const [activeTab, setActiveTab] = useState("home");
   const [menuOpen, setMenuOpen] = useState(false);
-  const [selectedHardware, setSelectedHardware] = useState(null);
   const [fillLevel, setFillLevel] = useState(35);
+
+  // Database states
+  const [bins, setBins] = useState([]);
+  const [readings, setReadings] = useState([]);
+  const [alerts, setAlerts] = useState([]);
+  const [databaseLoading, setDatabaseLoading] = useState(true);
+  const [databaseError, setDatabaseError] = useState("");
+  const [lastUpdated, setLastUpdated] = useState(null);
 
   const status =
     fillLevel >= 80
@@ -87,6 +57,7 @@ function Hero() {
     simulation: true,
   };
 
+  // Navigation observer
   useEffect(() => {
     const sections = tabs
       .map(([, id]) => document.getElementById(id))
@@ -108,16 +79,136 @@ function Hero() {
     return () => observer.disconnect();
   }, []);
 
+  // Fetch database information
+  const fetchDatabaseData = async () => {
+    try {
+      setDatabaseLoading(true);
+      setDatabaseError("");
+
+      const [binsResponse, readingsResponse, alertsResponse] =
+        await Promise.all([
+          fetch(`${API_BASE_URL}/bins`),
+          fetch(`${API_BASE_URL}/sensor-readings`),
+          fetch(`${API_BASE_URL}/alerts`),
+        ]);
+
+      if (
+        !binsResponse.ok ||
+        !readingsResponse.ok ||
+        !alertsResponse.ok
+      ) {
+        throw new Error("Unable to retrieve database information.");
+      }
+
+      const binsData = await binsResponse.json();
+      const readingsData = await readingsResponse.json();
+      const alertsData = await alertsResponse.json();
+
+      if (
+        binsData.success === false ||
+        readingsData.success === false ||
+        alertsData.success === false
+      ) {
+        throw new Error("The backend returned a database error.");
+      }
+
+      setBins(binsData.bins || []);
+      setReadings(readingsData.readings || []);
+      setAlerts(alertsData.alerts || []);
+      setLastUpdated(new Date());
+    } catch (error) {
+      console.error("Database error:", error);
+      setDatabaseError(
+        error.message || "Could not connect to the database."
+      );
+    } finally {
+      setDatabaseLoading(false);
+    }
+  };
+
+  // Initial fetch and automatic updates every 10 seconds
+  useEffect(() => {
+    fetchDatabaseData();
+
+    const interval = setInterval(() => {
+      fetchDatabaseData();
+    }, 10000);
+
+    return () => clearInterval(interval);
+  }, []);
+
+  // Navigation function
   const goToSection = (id) => {
     document.getElementById(id)?.scrollIntoView({
       behavior: "smooth",
       block: "start",
     });
+
     setMenuOpen(false);
+  };
+
+  // Dashboard styles
+  const dashboardCardStyle = {
+    background: "#ffffff",
+    border: "1px solid #e7ece8",
+    borderRadius: "16px",
+    padding: "20px",
+    boxShadow: "0 5px 20px rgba(25, 60, 40, 0.04)",
+  };
+
+  const tableStyle = {
+    width: "100%",
+    borderCollapse: "collapse",
+    minWidth: "520px",
+    fontSize: "13px",
+  };
+
+  const headerCellStyle = {
+    padding: "13px 12px",
+    textAlign: "left",
+    color: "#718078",
+    fontSize: "11px",
+    letterSpacing: "0.7px",
+    borderBottom: "1px solid #e9eeea",
+    whiteSpace: "nowrap",
+  };
+
+  const bodyCellStyle = {
+    padding: "14px 12px",
+    color: "#35443b",
+    borderBottom: "1px solid #edf1ee",
+    whiteSpace: "nowrap",
+  };
+
+  const getStatusStyle = (value) => {
+    const normalized = String(value || "").toLowerCase();
+
+    if (normalized === "active" || normalized === "normal") {
+      return {
+        background: "#e8f7ee",
+        color: "#16834b",
+      };
+    }
+
+    if (
+      normalized === "maintenance" ||
+      normalized === "inactive"
+    ) {
+      return {
+        background: "#fff0e5",
+        color: "#c16a25",
+      };
+    }
+
+    return {
+      background: "#f1f3f2",
+      color: "#66736b",
+    };
   };
 
   return (
     <main className="smartbin-site">
+
       {/* NAVIGATION */}
       <header className="site-nav">
         <a
@@ -126,7 +217,9 @@ function Hero() {
           onClick={() => setMenuOpen(false)}
         >
           <span className="brand-icon">S</span>
-          <span>SMART<span>BIN</span></span>
+          <span>
+            SMART<span>BIN</span>
+          </span>
         </a>
 
         <button
@@ -141,7 +234,9 @@ function Hero() {
           {tabs.map(([label, id]) => (
             <button
               key={id}
-              className={activeTab === id ? "nav-link active" : "nav-link"}
+              className={
+                activeTab === id ? "nav-link active" : "nav-link"
+              }
               onClick={() => goToSection(id)}
             >
               {label}
@@ -180,9 +275,9 @@ function Hero() {
           <div className="hero-actions">
             <button
               className="primary-button"
-              onClick={() => goToSection("about")}
+              onClick={() => goToSection("insights")}
             >
-              Explore Hardware <span>↗</span>
+              Explore Project <span>↗</span>
             </button>
 
             <button
@@ -198,10 +293,12 @@ function Hero() {
               <strong>01</strong>
               <span>Smart monitoring</span>
             </div>
+
             <div>
               <strong>02</strong>
               <span>Connected concept</span>
             </div>
+
             <div>
               <strong>03</strong>
               <span>Sustainable future</span>
@@ -241,9 +338,13 @@ function Hero() {
       </section>
 
       {/* BACKGROUND */}
-      <section className="background-section page-section" id="background">
+      <section
+        className="background-section page-section"
+        id="background"
+      >
         <div className="section-heading">
           <span className="section-kicker">01 — THE CHALLENGE</span>
+
           <h2>
             Rethinking the way
             <br />
@@ -262,10 +363,12 @@ function Hero() {
               Traditional waste bins often depend on manual checking.
               This can make it difficult to know when a bin needs attention.
             </p>
+
             <p>
               Delayed monitoring can lead to overflowing bins, unpleasant
               surroundings, and inefficient collection routines.
             </p>
+
             <p>
               SmartBin explores how sensing technology can support better
               awareness of waste conditions and help improve waste-management
@@ -278,177 +381,37 @@ function Hero() {
           <article className="problem-card">
             <span>01</span>
             <h3>Manual monitoring</h3>
-            <p>Bins may need to be checked manually to identify their status.</p>
+            <p>
+              Bins may need to be checked manually to identify their status.
+            </p>
           </article>
 
           <article className="problem-card">
             <span>02</span>
             <h3>Overflow concerns</h3>
-            <p>Late identification can result in overflowing waste bins.</p>
+            <p>
+              Late identification can result in overflowing waste bins.
+            </p>
           </article>
 
           <article className="problem-card">
             <span>03</span>
             <h3>Limited awareness</h3>
-            <p>Without monitoring, waste conditions can be difficult to track.</p>
-          </article>
-        </div>
-      </section>
-
-      {/* ABOUT AND PRODUCT */}
-      <section className="product-section page-section" id="about">
-        <div className="section-heading">
-          <span className="section-kicker">02 — PRODUCT ANATOMY</span>
-          <h2>
-            Meet your new
-            <br />
-            <span>smart waste companion.</span>
-          </h2>
-          <p>
-            Explore the key components planned for the SmartBin system.
-            Select a marker to learn what each component does.
-          </p>
-        </div>
-
-        <div className="product-layout">
-          <div className="product-image-panel">
-            <div className="product-panel-label">
-              <span>HARDWARE OVERVIEW</span>
-              <span>INTERACTIVE</span>
-            </div>
-
-            <img src={bin} alt="SmartBin hardware overview" />
-
-            <button
-              className="hotspot hotspot-one"
-              onClick={() => setSelectedHardware(hardware[0])}
-              aria-label="Ultrasonic sensor information"
-            >
-              +
-            </button>
-
-            <button
-              className="hotspot hotspot-two"
-              onClick={() => setSelectedHardware(hardware[1])}
-              aria-label="Load cell information"
-            >
-              +
-            </button>
-
-            <button
-              className="hotspot hotspot-three"
-              onClick={() => setSelectedHardware(hardware[2])}
-              aria-label="Gas sensor information"
-            >
-              +
-            </button>
-
-            <button
-              className="hotspot hotspot-four"
-              onClick={() => setSelectedHardware(hardware[3])}
-              aria-label="Microcontroller information"
-            >
-              +
-            </button>
-
-            <button
-              className="hotspot hotspot-five"
-              onClick={() => setSelectedHardware(hardware[4])}
-              aria-label="Power unit information"
-            >
-              +
-            </button>
-
-            <p className="hotspot-hint">
-              SELECT A + MARKER TO EXPLORE
-            </p>
-          </div>
-
-          <div className="hardware-details">
-            <span className="section-kicker">COMPONENT DIRECTORY</span>
-
-            {hardware.map((item, index) => (
-              <button
-                className="hardware-row"
-                key={item.name}
-                onClick={() => setSelectedHardware(item)}
-              >
-                <span className="hardware-number">
-                  0{index + 1}
-                </span>
-                <span className="hardware-info">
-                  <strong>{item.name}</strong>
-                  <small>{item.short}</small>
-                </span>
-                <span className="hardware-arrow">↗</span>
-              </button>
-            ))}
-
-            <div className="hardware-note">
-              Component models and specifications will be updated
-              after the physical hardware is confirmed.
-            </div>
-          </div>
-        </div>
-
-        <div className="architecture-heading">
-          <span className="section-kicker">SYSTEM WORKFLOW</span>
-          <h3>From sensing to action.</h3>
-          <p>
-            A conceptual overview of how the SmartBin system is intended
-            to work.
-          </p>
-        </div>
-
-        <div className="architecture-grid">
-          <article className="architecture-card">
-            <span className="architecture-number">01</span>
-            <div className="architecture-icon">⌁</div>
-            <h3>Edge Sensing</h3>
             <p>
-              Sensors collect information such as waste level, weight,
-              and selected gas conditions.
+              Without monitoring, waste conditions can be difficult to track.
             </p>
-            <small>DATA COLLECTION</small>
-          </article>
-
-          <div className="architecture-connector">→</div>
-
-          <article className="architecture-card">
-            <span className="architecture-number">02</span>
-            <div className="architecture-icon">⌘</div>
-            <h3>Data Processing</h3>
-            <p>
-              A microcontroller processes sensor information and prepares
-              the system response.
-            </p>
-            <small>INFORMATION PROCESSING</small>
-          </article>
-
-          <div className="architecture-connector">→</div>
-
-          <article className="architecture-card">
-            <span className="architecture-number">03</span>
-            <div className="architecture-icon">↗</div>
-            <h3>Alerts & Monitoring</h3>
-            <p>
-              The intended system can communicate bin status and help
-              users identify when attention is needed.
-            </p>
-            <small>STATUS COMMUNICATION</small>
           </article>
         </div>
-
-        <p className="architecture-disclaimer">
-          Conceptual architecture — the actual communication method and
-          cloud integration depend on the final implementation.
-        </p>
       </section>
 
       {/* INSIGHTS */}
-      <section className="insights-section page-section" id="insights">
+      <section
+        className="insights-section page-section"
+        id="insights"
+      >
         <div className="section-heading">
-          <span className="section-kicker">03 — PROJECT INSIGHTS</span>
+          <span className="section-kicker">02 — PROJECT INSIGHTS</span>
+
           <h2>
             Built around a
             <br />
@@ -460,6 +423,7 @@ function Hero() {
           <div className="insights-main">
             <span className="insight-symbol">✳</span>
             <h3>Technology with a purpose.</h3>
+
             <p>
               SmartBin brings together sensing, processing, and waste
               monitoring concepts to explore a more informed approach
@@ -501,8 +465,559 @@ function Hero() {
           <span>PROJECT STATUS</span>
           <strong>Prototype and system development</strong>
           <p>
-            This website presents the project concept. It does not currently
-            display verified live sensor readings.
+            The SmartBin database dashboard displays records stored
+            in Neon PostgreSQL. These are demonstration records,
+            not verified live hardware sensor readings.
+          </p>
+        </div>
+
+        {/* DATABASE DASHBOARD */}
+        <div
+          style={{
+            marginTop: "55px",
+            padding: "clamp(18px, 4vw, 35px)",
+            background: "#f4f8f4",
+            border: "1px solid #e2ebe3",
+            borderRadius: "22px",
+            color: "#25382d",
+          }}
+        >
+          {/* Dashboard heading */}
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "15px",
+              marginBottom: "25px",
+            }}
+          >
+            <div>
+              <span
+                style={{
+                  fontSize: "11px",
+                  letterSpacing: "1.5px",
+                  color: "#718078",
+                  fontWeight: "700",
+                }}
+              >
+                SMARTBIN / DATABASE
+              </span>
+
+              <h3
+                style={{
+                  fontSize: "clamp(23px, 3vw, 32px)",
+                  margin: "8px 0",
+                  color: "#263c2e",
+                }}
+              >
+                Monitoring Dashboard
+              </h3>
+
+              <p
+                style={{
+                  margin: 0,
+                  color: "#718078",
+                  fontSize: "13px",
+                }}
+              >
+                Database records retrieved from Neon PostgreSQL
+              </p>
+            </div>
+
+            <button
+              onClick={fetchDatabaseData}
+              disabled={databaseLoading}
+              style={{
+                border: "none",
+                borderRadius: "10px",
+                padding: "12px 18px",
+                background: databaseLoading ? "#aab8ad" : "#315d43",
+                color: "#ffffff",
+                fontWeight: "600",
+                cursor: databaseLoading ? "wait" : "pointer",
+              }}
+            >
+              {databaseLoading ? "Refreshing..." : "↻ Refresh Data"}
+            </button>
+          </div>
+
+          {/* Connection status */}
+          <div
+            style={{
+              ...dashboardCardStyle,
+              display: "flex",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "12px",
+              marginBottom: "20px",
+            }}
+          >
+            <span
+              style={{
+                width: "11px",
+                height: "11px",
+                borderRadius: "50%",
+                background: databaseLoading
+                  ? "#e4a43a"
+                  : databaseError
+                  ? "#e05252"
+                  : "#25a66a",
+              }}
+            />
+
+            <strong style={{ fontSize: "13px" }}>
+              {databaseLoading
+                ? "CONNECTING TO DATABASE"
+                : databaseError
+                ? "CONNECTION ERROR"
+                : "DATABASE CONNECTED"}
+            </strong>
+
+            <span
+              style={{
+                marginLeft: "auto",
+                color: "#849087",
+                fontSize: "12px",
+              }}
+            >
+              {lastUpdated
+                ? `Updated: ${lastUpdated.toLocaleTimeString()}`
+                : "Waiting for database"}
+            </span>
+          </div>
+
+          {/* Error message */}
+          {databaseError && (
+            <div
+              style={{
+                padding: "16px",
+                marginBottom: "20px",
+                borderRadius: "12px",
+                background: "#fff0ef",
+                color: "#b83e38",
+                fontSize: "13px",
+              }}
+            >
+              <strong>Database connection failed.</strong>
+
+              <p style={{ marginBottom: 0 }}>
+                {databaseError} Make sure your backend server is running
+                on port 5000.
+              </p>
+            </div>
+          )}
+
+          {/* Loading message */}
+          {databaseLoading && (
+            <div
+              style={{
+                ...dashboardCardStyle,
+                padding: "30px",
+                textAlign: "center",
+                marginBottom: "20px",
+              }}
+            >
+              Loading database information...
+            </div>
+          )}
+
+          {/* Dashboard data */}
+          {!databaseLoading && !databaseError && (
+            <>
+              {/* SUMMARY CARDS */}
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns:
+                    "repeat(auto-fit, minmax(150px, 1fr))",
+                  gap: "15px",
+                  marginBottom: "25px",
+                }}
+              >
+                <div style={dashboardCardStyle}>
+                  <span style={{ color: "#7a897f", fontSize: "12px" }}>
+                    TOTAL BINS
+                  </span>
+
+                  <h2 style={{ fontSize: "30px", margin: "10px 0 4px" }}>
+                    {bins.length}
+                  </h2>
+
+                  <span style={{ color: "#718078", fontSize: "12px" }}>
+                    Registered bins
+                  </span>
+                </div>
+
+                <div style={dashboardCardStyle}>
+                  <span style={{ color: "#7a897f", fontSize: "12px" }}>
+                    SENSOR RECORDS
+                  </span>
+
+                  <h2 style={{ fontSize: "30px", margin: "10px 0 4px" }}>
+                    {readings.length}
+                  </h2>
+
+                  <span style={{ color: "#718078", fontSize: "12px" }}>
+                    Stored readings
+                  </span>
+                </div>
+
+                <div style={dashboardCardStyle}>
+                  <span style={{ color: "#7a897f", fontSize: "12px" }}>
+                    TOTAL ALERTS
+                  </span>
+
+                  <h2 style={{ fontSize: "30px", margin: "10px 0 4px" }}>
+                    {alerts.length}
+                  </h2>
+
+                  <span style={{ color: "#718078", fontSize: "12px" }}>
+                    Stored alerts
+                  </span>
+                </div>
+              </div>
+
+              {/* REGISTERED BINS */}
+              <div
+                style={{
+                  ...dashboardCardStyle,
+                  marginBottom: "20px",
+                }}
+              >
+                <div style={{ marginBottom: "18px" }}>
+                  <h3 style={{ margin: "0 0 5px", fontSize: "18px" }}>
+                    Registered Bins
+                  </h3>
+
+                  <p
+                    style={{
+                      margin: 0,
+                      color: "#839087",
+                      fontSize: "12px",
+                    }}
+                  >
+                    Bin information stored in the database
+                  </p>
+                </div>
+
+                <div style={{ overflowX: "auto" }}>
+                  <table style={tableStyle}>
+                    <thead>
+                      <tr>
+                        <th style={headerCellStyle}>BIN NAME</th>
+                        <th style={headerCellStyle}>LOCATION</th>
+                        <th style={headerCellStyle}>STATUS</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {bins.length === 0 ? (
+                        <tr>
+                          <td colSpan="3" style={bodyCellStyle}>
+                            No bins found.
+                          </td>
+                        </tr>
+                      ) : (
+                        bins.map((item) => (
+                          <tr key={item.bin_id}>
+                            <td style={bodyCellStyle}>
+                              <strong>{item.bin_name}</strong>
+                            </td>
+
+                            <td style={bodyCellStyle}>
+                              {item.location || "—"}
+                            </td>
+
+                            <td style={bodyCellStyle}>
+                              <span
+                                style={{
+                                  ...getStatusStyle(item.status),
+                                  padding: "5px 10px",
+                                  borderRadius: "20px",
+                                  fontSize: "11px",
+                                  fontWeight: "700",
+                                }}
+                              >
+                                {item.status || "Unknown"}
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* FILL LEVEL ANALYTICS */}
+              <div
+                style={{
+                  ...dashboardCardStyle,
+                  marginBottom: "20px",
+                }}
+              >
+                <div style={{ marginBottom: "20px" }}>
+                  <h3 style={{ margin: "0 0 5px", fontSize: "18px" }}>
+                    Fill Level Analytics
+                  </h3>
+
+                  <p
+                    style={{
+                      margin: 0,
+                      color: "#839087",
+                      fontSize: "12px",
+                    }}
+                  >
+                    Comparison of stored demonstration readings
+                  </p>
+                </div>
+
+                {readings.length === 0 ? (
+                  <p>No readings available.</p>
+                ) : (
+                  <div style={{ display: "grid", gap: "18px" }}>
+                    {readings.map((item, index) => {
+                      const level = Math.max(
+                        0,
+                        Math.min(100, Number(item.fill_level) || 0)
+                      );
+
+                      const barColor =
+                        level >= 80
+                          ? "#e66b63"
+                          : level >= 50
+                          ? "#e9ae52"
+                          : "#55ad7b";
+
+                      return (
+                        <div key={item.reading_id || index}>
+                          <div
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                              gap: "10px",
+                              marginBottom: "8px",
+                              fontSize: "13px",
+                            }}
+                          >
+                            <strong>
+                              {item.bin_name || `Bin ${item.bin_id}`}
+                            </strong>
+
+                            <strong>{level}%</strong>
+                          </div>
+
+                          <div
+                            style={{
+                              height: "12px",
+                              background: "#edf1ed",
+                              borderRadius: "20px",
+                              overflow: "hidden",
+                            }}
+                          >
+                            <div
+                              style={{
+                                width: `${level}%`,
+                                height: "100%",
+                                background: barColor,
+                                borderRadius: "20px",
+                                transition: "width 0.5s ease",
+                              }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "16px",
+                    marginTop: "22px",
+                    fontSize: "11px",
+                    color: "#718078",
+                  }}
+                >
+                  <span>🟢 Normal: Below 50%</span>
+                  <span>🟠 Warning: 50–79%</span>
+                  <span>🔴 High: 80% and above</span>
+                </div>
+              </div>
+
+              {/* SENSOR READINGS TABLE */}
+              <div
+                style={{
+                  ...dashboardCardStyle,
+                  marginBottom: "20px",
+                }}
+              >
+                <div style={{ marginBottom: "18px" }}>
+                  <h3 style={{ margin: "0 0 5px", fontSize: "18px" }}>
+                    Sensor Readings
+                  </h3>
+
+                  <p
+                    style={{
+                      margin: 0,
+                      color: "#839087",
+                      fontSize: "12px",
+                    }}
+                  >
+                    Demonstration readings stored in Neon PostgreSQL
+                  </p>
+                </div>
+
+                <div style={{ overflowX: "auto" }}>
+                  <table style={tableStyle}>
+                    <thead>
+                      <tr>
+                        <th style={headerCellStyle}>BIN</th>
+                        <th style={headerCellStyle}>FILL LEVEL</th>
+                        <th style={headerCellStyle}>WEIGHT</th>
+                        <th style={headerCellStyle}>GAS LEVEL</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {readings.length === 0 ? (
+                        <tr>
+                          <td colSpan="4" style={bodyCellStyle}>
+                            No sensor readings found.
+                          </td>
+                        </tr>
+                      ) : (
+                        readings.map((item, index) => (
+                          <tr key={item.reading_id || index}>
+                            <td style={bodyCellStyle}>
+                              <strong>
+                                {item.bin_name || `Bin ${item.bin_id}`}
+                              </strong>
+                            </td>
+
+                            <td style={bodyCellStyle}>
+                              {item.fill_level ?? "—"}%
+                            </td>
+
+                            <td style={bodyCellStyle}>
+                              {item.weight ?? "—"}
+                            </td>
+
+                            <td style={bodyCellStyle}>
+                              {item.gas_level ?? "—"}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* ALERTS */}
+              <div style={dashboardCardStyle}>
+                <div style={{ marginBottom: "18px" }}>
+                  <h3 style={{ margin: "0 0 5px", fontSize: "18px" }}>
+                    Recent Alerts
+                  </h3>
+
+                  <p
+                    style={{
+                      margin: 0,
+                      color: "#839087",
+                      fontSize: "12px",
+                    }}
+                  >
+                    Alerts recorded in the database
+                  </p>
+                </div>
+
+                {alerts.length === 0 ? (
+                  <p style={{ color: "#839087", fontSize: "13px" }}>
+                    No alerts recorded.
+                  </p>
+                ) : (
+                  <div style={{ display: "grid", gap: "12px" }}>
+                    {alerts.map((alert, index) => (
+                      <div
+                        key={alert.alert_id || index}
+                        style={{
+                          padding: "15px",
+                          border: "1px solid #edf0ed",
+                          borderRadius: "12px",
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          flexWrap: "wrap",
+                          gap: "12px",
+                        }}
+                      >
+                        <div>
+                          <strong style={{ fontSize: "14px" }}>
+                            {alert.alert_type || "Alert"}
+                          </strong>
+
+                          <p
+                            style={{
+                              margin: "5px 0",
+                              color: "#718078",
+                              fontSize: "12px",
+                            }}
+                          >
+                            {alert.message}
+                          </p>
+
+                          <span
+                            style={{
+                              color: "#89948d",
+                              fontSize: "11px",
+                            }}
+                          >
+                            {alert.bin_name || `Bin ${alert.bin_id}`}
+                          </span>
+                        </div>
+
+                        <span
+                          style={{
+                            padding: "6px 11px",
+                            borderRadius: "20px",
+                            background:
+                              String(alert.severity).toLowerCase() === "high"
+                                ? "#fff0ef"
+                                : "#fff5e6",
+                            color:
+                              String(alert.severity).toLowerCase() === "high"
+                                ? "#d34a42"
+                                : "#b77925",
+                            fontSize: "11px",
+                            fontWeight: "700",
+                          }}
+                        >
+                          {alert.severity || "Medium"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          <p
+            style={{
+              margin: "20px 0 0",
+              color: "#829087",
+              fontSize: "11px",
+              lineHeight: "1.6",
+            }}
+          >
+            Note: Dashboard values are database demonstration records.
+            They do not represent verified measurements from physical
+            SmartBin hardware.
           </p>
         </div>
       </section>
@@ -510,12 +1025,14 @@ function Hero() {
       {/* DEMO */}
       <section className="demo-section page-section" id="demo">
         <div className="section-heading">
-          <span className="section-kicker">04 — INTERACTIVE DEMO</span>
+          <span className="section-kicker">03 — INTERACTIVE DEMO</span>
+
           <h2>
             See the system
             <br />
             <span>in action.</span>
           </h2>
+
           <p>
             Adjust the simulated waste level and see how the interface
             could respond to different bin conditions.
@@ -552,7 +1069,10 @@ function Hero() {
                 className="status-indicator"
                 style={{ background: statusColor }}
               />
-              <strong style={{ color: statusColor }}>{status}</strong>
+
+              <strong style={{ color: statusColor }}>
+                {status}
+              </strong>
             </div>
 
             <p className="simulator-description">
@@ -579,7 +1099,9 @@ function Hero() {
               min="0"
               max="100"
               value={fillLevel}
-              onChange={(event) => setFillLevel(Number(event.target.value))}
+              onChange={(event) =>
+                setFillLevel(Number(event.target.value))
+              }
               style={{
                 "--slider-progress": `${fillLevel}%`,
                 "--status-color": statusColor,
@@ -592,7 +1114,9 @@ function Hero() {
             </div>
 
             <div className="simulated-response">
-              <span className="response-label">SYSTEM RESPONSE PREVIEW</span>
+              <span className="response-label">
+                SYSTEM RESPONSE PREVIEW
+              </span>
 
               <div className="response-row">
                 <span>LED indicator</span>
@@ -619,7 +1143,9 @@ function Hero() {
               <div className="response-row">
                 <span>Lid lock preview</span>
                 <strong>
-                  {status === "FULL" ? "LOCK PREVIEW" : "UNLOCK PREVIEW"}
+                  {status === "FULL"
+                    ? "LOCK PREVIEW"
+                    : "UNLOCK PREVIEW"}
                 </strong>
               </div>
             </div>
@@ -629,6 +1155,7 @@ function Hero() {
                 <span>SIMULATED ALERT PAYLOAD</span>
                 <span>JSON</span>
               </div>
+
               <pre>{JSON.stringify(simulatedAlert, null, 2)}</pre>
             </div>
 
@@ -652,64 +1179,24 @@ function Hero() {
             Your browser does not support video playback.
           </video>
         </div>
-
-        <div className="spec-heading">
-          <span className="section-kicker">TECHNICAL OVERVIEW</span>
-          <h3>Designed with purpose.</h3>
-          <p>
-            Confirmed component categories are shown below. Exact technical
-            specifications will be added when verified.
-          </p>
-        </div>
-
-        <div className="spec-grid">
-          <article className="spec-card">
-            <span>01 / SENSING</span>
-            <strong>Ultrasonic sensor</strong>
-            <small>Model and range to be confirmed</small>
-          </article>
-
-          <article className="spec-card">
-            <span>02 / WEIGHT</span>
-            <strong>Load cell</strong>
-            <small>Capacity to be confirmed</small>
-          </article>
-
-          <article className="spec-card">
-            <span>03 / GAS</span>
-            <strong>Gas sensor</strong>
-            <small>Sensor model to be confirmed</small>
-          </article>
-
-          <article className="spec-card">
-            <span>04 / CONTROL</span>
-            <strong>Microcontroller</strong>
-            <small>ESP32 — tentative, verify board</small>
-          </article>
-
-          <article className="spec-card">
-            <span>05 / POWER</span>
-            <strong>Battery / power unit</strong>
-            <small>Configuration to be confirmed</small>
-          </article>
-
-          <article className="spec-card">
-            <span>06 / CONNECTIVITY</span>
-            <strong>Communication</strong>
-            <small>Method to be confirmed</small>
-          </article>
-        </div>
       </section>
 
       {/* CONTACT */}
-      <section className="contact-section page-section" id="contact">
+      <section
+        className="contact-section page-section"
+        id="contact"
+      >
         <div className="contact-content">
-          <span className="section-kicker">05 — LET'S BUILD A CLEANER FUTURE</span>
+          <span className="section-kicker">
+            04 — LET'S BUILD A CLEANER FUTURE
+          </span>
+
           <h2>
             Small changes.
             <br />
             <span>Smarter impact.</span>
           </h2>
+
           <p>
             SmartBin explores how technology can help create cleaner,
             more informed, and more sustainable waste-management practices.
@@ -717,72 +1204,64 @@ function Hero() {
 
           <button
             className="primary-button"
-            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            onClick={() =>
+              window.scrollTo({
+                top: 0,
+                behavior: "smooth",
+              })
+            }
           >
             Back to top ↑
           </button>
         </div>
+<div className="support-logos admin-support-layout">
+  <div>
+    <span>PROJECT SUPPORT</span>
+    <img src={epics} alt="EPICS in IEEE logo" />
+  </div>
 
-        <div className="support-logos">
-          <div>
-            <span>PROJECT SUPPORT</span>
-            <img src={epics} alt="EPICS logo" />
-          </div>
-          <div>
-            <span>PROJECT ASSOCIATION</span>
-            <img src={agsaimo} alt="Agsaimo logo" />
-          </div>
-        </div>
+  <div>
+    <span>PROJECT ASSOCIATION</span>
+    <img
+  src={agsaimo}
+  alt="Agsaimo logo"
+  style={{
+    display: "block",
+    width: "160px",
+    height: "55px",
+    objectFit: "contain",
+    background: "transparent",
+  }}
+/>
+  </div>
 
+  <div className="admin-contact">
+    <span>ADMIN CONTACT</span>
+
+    <h3>Lokeshwari E</h3>
+
+    <a href="mailto:elokeshwari903@gmail.com">
+      ✉ elokeshwari903@gmail.com
+    </a>
+
+    <a href="tel:+917845980671">
+      ☎ +91 7845980671
+    </a>
+  </div>
+</div>
         <footer className="site-footer">
           <a className="brand-mark" href="#home">
             <span className="brand-icon">S</span>
-            <span>SMART<span>BIN</span></span>
+            <span>
+              SMART<span>BIN</span>
+            </span>
           </a>
+
           <p>Smart waste management. A cleaner tomorrow.</p>
+
           <span>© {new Date().getFullYear()} SMARTBIN</span>
         </footer>
       </section>
-
-      {/* HARDWARE DETAIL POPUP */}
-      {selectedHardware && (
-        <div
-          className="hardware-modal-backdrop"
-          onClick={() => setSelectedHardware(null)}
-        >
-          <div
-            className="hardware-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="hardware-modal-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <button
-              className="modal-close"
-              onClick={() => setSelectedHardware(null)}
-              aria-label="Close details"
-            >
-              ✕
-            </button>
-
-            <span className="section-kicker">SMARTBIN COMPONENT</span>
-            <h3 id="hardware-modal-title">{selectedHardware.name}</h3>
-            <p>{selectedHardware.detail}</p>
-
-            <div className="modal-purpose">
-              <span>PURPOSE</span>
-              <strong>{selectedHardware.purpose}</strong>
-            </div>
-
-            <button
-              className="primary-button"
-              onClick={() => setSelectedHardware(null)}
-            >
-              Close details
-            </button>
-          </div>
-        </div>
-      )}
     </main>
   );
 }
